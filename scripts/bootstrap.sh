@@ -24,6 +24,9 @@ else
   echo "ios/ and android/ already exist; skipping flutter create."
 fi
 
+# Flutter's default counter-app smoke test does not match this app.
+rm -f test/widget_test.dart
+
 python3 scripts/patch_platform_permissions.py "$ROOT"
 flutter pub get
 
