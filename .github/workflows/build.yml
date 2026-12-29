@@ -45,6 +45,8 @@ jobs:
   ios:
     needs: check
     runs-on: macos-latest
+    env:
+      HAS_IOS_SIGNING: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -75,7 +77,7 @@ jobs:
           retention-days: 7
 
       - name: Sign and build installable IPA
-        if: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' }}
+        if: env.HAS_IOS_SIGNING == 'true'
         env:
           P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
@@ -131,7 +133,7 @@ jobs:
             -exportPath build/ios/ipa
 
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_PROFILE_BASE64 != '' }}
+        if: env.HAS_IOS_SIGNING == 'true'
         with:
           name: ios-ipa
           path: build/ios/ipa/*.ipa
