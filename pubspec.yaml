@@ -1,0 +1,21 @@
+name: dual_phone_console
+description: Two-phone landscape console - iPhone as game display, Android phone as virtual gamepad over local Wi-Fi.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flame: ^1.17.0
+  sensors_plus: ^4.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
