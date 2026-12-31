@@ -173,6 +173,22 @@ class StateMessage extends ProtocolMessage {
       };
 }
 
+/// Display -> controller: which game is active (controls controller UI).
+class GameSelectMessage extends ProtocolMessage {
+  const GameSelectMessage({required this.gameId});
+
+  final String gameId;
+
+  @override
+  String get type => 'game_select';
+
+  @override
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'type': type,
+        'game': gameId,
+      };
+}
+
 class ErrorMessage extends ProtocolMessage {
   const ErrorMessage({required this.code, required this.message});
 
@@ -236,6 +252,8 @@ ProtocolMessage decodeMessage(String source) {
         lives: (raw['lives'] as num?)?.toInt() ?? 0,
         status: raw['status'] as String? ?? '',
       );
+    case 'game_select':
+      return GameSelectMessage(gameId: raw['game'] as String? ?? 'neon_runner');
     case 'error':
       return ErrorMessage(
         code: raw['code'] as String? ?? 'unknown',

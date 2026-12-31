@@ -9,26 +9,7 @@ import '../../config.dart';
 import '../../protocol/messages.dart';
 import '../../transport/link.dart';
 import '../../transport/wifi_link.dart';
-
-class GameSnapshot {
-  const GameSnapshot({
-    required this.score,
-    required this.lives,
-    required this.status,
-    required this.connected,
-    this.peerName,
-    this.hostIp,
-    this.inputSeq = 0,
-  });
-
-  final int score;
-  final int lives;
-  final String status;
-  final bool connected;
-  final String? peerName;
-  final String? hostIp;
-  final int inputSeq;
-}
+import 'game_common.dart';
 
 class _Bullet {
   _Bullet(this.x, this.y);
@@ -56,7 +37,7 @@ class NeonRunnerGame extends FlameGame {
   });
 
   final Link link;
-  final ValueNotifier<GameSnapshot> hud;
+  final ValueNotifier<GameHudSnapshot> hud;
   final String? hostIp;
   final Random _random = Random();
 
@@ -106,6 +87,8 @@ class NeonRunnerGame extends FlameGame {
     }
   }
 
+  void restart() => _reset();
+
   void _reset() {
     _bullets.clear();
     _rocks.clear();
@@ -116,7 +99,7 @@ class NeonRunnerGame extends FlameGame {
   }
 
   void _publishHud() {
-    hud.value = GameSnapshot(
+    hud.value = GameHudSnapshot(
       score: _score,
       lives: _lives,
       status: _status,

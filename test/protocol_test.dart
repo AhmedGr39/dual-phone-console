@@ -84,5 +84,11 @@ void main() {
     test('rejects unknown message types', () {
       expect(() => decodeMessage('{"type":"wat"}'), throwsFormatException);
     });
+
+    test('round-trips game select message', () {
+      const GameSelectMessage msg = GameSelectMessage(gameId: 'paddle_blitz');
+      final GameSelectMessage decoded = decodeMessage(msg.encode()) as GameSelectMessage;
+      expect(decoded.gameId, 'paddle_blitz');
+    });
   });
 }

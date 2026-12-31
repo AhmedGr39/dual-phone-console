@@ -8,6 +8,76 @@ import '../protocol/messages.dart';
 import '../transport/discovery.dart';
 import '../transport/wifi_link.dart';
 
+class ControllerGameProfile {
+  const ControllerGameProfile({
+    required this.id,
+    required this.name,
+    required this.accent,
+    required this.buttons,
+    this.showTilt = true,
+  });
+
+  final String id;
+  final String name;
+  final Color accent;
+  final List<ControllerButtonDef> buttons;
+  final bool showTilt;
+}
+
+class ControllerButtonDef {
+  const ControllerButtonDef({required this.label, required this.mask, required this.color, this.large = false});
+  final String label;
+  final int mask;
+  final Color color;
+  final bool large;
+}
+
+const Map<String, ControllerGameProfile> kControllerProfiles = <String, ControllerGameProfile>{
+  'menu': ControllerGameProfile(
+    id: 'menu',
+    name: 'Menu',
+    accent: Color(0xFF9FB3C8),
+    showTilt: false,
+    buttons: <ControllerButtonDef>[
+      ControllerButtonDef(label: 'A  SELECT', mask: kButtonA, color: Color(0xFF4CFFB0), large: true),
+      ControllerButtonDef(label: 'START', mask: kButtonStart, color: Color(0xFF9FB3C8)),
+    ],
+  ),
+  'neon_runner': ControllerGameProfile(
+    id: 'neon_runner',
+    name: 'Neon Runner',
+    accent: Color(0xFF4CFFB0),
+    showTilt: true,
+    buttons: <ControllerButtonDef>[
+      ControllerButtonDef(label: 'A  FIRE', mask: kButtonA, color: Color(0xFF4CFFB0), large: true),
+      ControllerButtonDef(label: 'B  DASH', mask: kButtonB, color: Color(0xFFFF5C8A)),
+      ControllerButtonDef(label: 'START', mask: kButtonStart, color: Color(0xFF9FB3C8)),
+    ],
+  ),
+  'star_dodge': ControllerGameProfile(
+    id: 'star_dodge',
+    name: 'Star Dodge',
+    accent: Color(0xFF38E8FF),
+    showTilt: true,
+    buttons: <ControllerButtonDef>[
+      ControllerButtonDef(label: 'A  BOOST', mask: kButtonA, color: Color(0xFF38E8FF), large: true),
+      ControllerButtonDef(label: 'START', mask: kButtonStart, color: Color(0xFF9FB3C8)),
+    ],
+  ),
+  'paddle_blitz': ControllerGameProfile(
+    id: 'paddle_blitz',
+    name: 'Paddle Blitz',
+    accent: Color(0xFFFFD166),
+    showTilt: false,
+    buttons: <ControllerButtonDef>[
+      ControllerButtonDef(label: 'A  LAUNCH', mask: kButtonA, color: Color(0xFFFFD166), large: true),
+      ControllerButtonDef(label: 'START', mask: kButtonStart, color: Color(0xFF9FB3C8)),
+    ],
+  ),
+};
+
+ControllerGameProfile profileFor(String id) => kControllerProfiles[id] ?? kControllerProfiles['menu']!;
+
 class ControllerScreen extends StatefulWidget {
   const ControllerScreen({super.key, required this.deviceName});
 
@@ -24,6 +94,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
 
   StreamSubscription<List<DiscoveredDisplay>>? _finderSub;
   StreamSubscription<AccelerometerEvent>? _sensorSub;
+  StreamSubscription<ProtocolMessage>? _msgSub;
   Timer? _inputTimer;
 
   Offset _stick = Offset.zero;
@@ -33,17 +104,38 @@ class _ControllerScreenState extends State<ControllerScreen> {
   double _tiltY = 0;
   List<DiscoveredDisplay> _discovered = <DiscoveredDisplay>[];
   String? _error;
+  String _activeGameId = 'menu';
 
   @override
   void initState() {
     super.initState();
     _link = ControllerLink(host: '', deviceName: widget.deviceName);
     _finder = DisplayFinder();
+    _msgSub = _link.messages.listen(_onMessage);
     _startDiscovery();
     _inputTimer = Timer.periodic(
       Duration(microseconds: 1000000 ~/ kInputRateHz),
       (_) => _sendInput(),
     );
+  }
+
+  void _onMessage(ProtocolMessage message) {
+    if (message is GameSelectMessage) {
+      if (!mounted) return;
+      setState(() {
+        _activeGameId = message.gameId;
+        // reset transient input when switching games
+        _stick = Offset.zero;
+        _buttons = 0;
+        if (!profileFor(_activeGameId).showTilt && _tiltEnabled) {
+          _tiltEnabled = false;
+          unawaited(_sensorSub?.cancel());
+          _sensorSub = null;
+          _tiltX = 0;
+          _tiltY = 0;
+        }
+      });
+    }
   }
 
   Future<void> _startDiscovery() async {
@@ -81,7 +173,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
     final int next = down ? (_buttons | mask) : (_buttons & ~mask);
     if (next == _buttons) return;
     _buttons = next;
-    _sendInput(); // Immediate edge transmission, no 16ms wait.
+    _sendInput();
   }
 
   Future<void> _toggleTilt(bool enabled) async {
@@ -103,6 +195,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
   @override
   void dispose() {
     _inputTimer?.cancel();
+    unawaited(_msgSub?.cancel());
     unawaited(_finderSub?.cancel());
     unawaited(_sensorSub?.cancel());
     unawaited(_finder.dispose());
@@ -138,52 +231,31 @@ class _ControllerScreenState extends State<ControllerScreen> {
             children: <Widget>[
               Text(
                 'CONTROLLER  ·  ${widget.deviceName}',
-                style: const TextStyle(
-                  color: Color(0xFF4CFFB0),
-                  fontSize: 13,
-                  letterSpacing: 1.4,
-                ),
+                style: const TextStyle(color: Color(0xFF4CFFB0), fontSize: 13, letterSpacing: 1.4),
               ),
               const SizedBox(height: 8),
               const Text(
                 'Connect to the display phone',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               const Text(
-                'Both phones on the same Wi-Fi, or join the display phone\'s '
-                'hotspot. Auto-discovery may be restricted on iOS; enter the '
-                'host IP shown on the display if needed.',
+                'Both phones on the same Wi-Fi, or join the display phone\'s hotspot. Auto-discovery may be restricted on iOS; enter the host IP shown on the display if needed.',
                 style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 13),
               ),
               const SizedBox(height: 20),
               if (_discovered.isNotEmpty) ...<Widget>[
-                const Text(
-                  'FOUND DISPLAYS',
-                  style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11),
-                ),
+                const Text('FOUND DISPLAYS', style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11)),
                 const SizedBox(height: 8),
                 ..._discovered.map((DiscoveredDisplay display) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       tileColor: const Color(0xFF18243A),
                       leading: const Icon(Icons.tv, color: Color(0xFF38E8FF)),
-                      title: Text(
-                        display.name,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      subtitle: Text(
-                        '${display.endpoint}  ·  ${display.device}',
-                        style: const TextStyle(color: Color(0xFF9FB3C8)),
-                      ),
+                      title: Text(display.name, style: const TextStyle(color: Colors.white)),
+                      subtitle: Text('${display.endpoint}  ·  ${display.device}', style: const TextStyle(color: Color(0xFF9FB3C8))),
                       trailing: const Icon(Icons.arrow_forward, color: Color(0xFF4CFFB0)),
                       onTap: () => _connect(display.host),
                     ),
@@ -191,10 +263,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
                 }),
                 const SizedBox(height: 12),
               ],
-              const Text(
-                'HOST IP',
-                style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11),
-              ),
+              const Text('HOST IP', style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11)),
               const SizedBox(height: 6),
               Row(
                 children: <Widget>[
@@ -208,10 +277,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
                         hintStyle: const TextStyle(color: Color(0xFF546A82)),
                         filled: true,
                         fillColor: const Color(0xFF18243A),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                       ),
                       onSubmitted: _connect,
                     ),
@@ -224,10 +290,7 @@ class _ControllerScreenState extends State<ControllerScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF4CFFB0),
                       foregroundColor: const Color(0xFF0B1020),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 18,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
                     ),
                   ),
                 ],
@@ -244,24 +307,30 @@ class _ControllerScreenState extends State<ControllerScreen> {
   }
 
   Widget _buildGamepad() {
+    final ControllerGameProfile profile = profileFor(_activeGameId);
     return Column(
       children: <Widget>[
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            _chip('CONTROLLER  ·  ${widget.deviceName}', const Color(0xFF4CFFB0)),
-            Row(
-              children: <Widget>[
-                _chip('60 Hz  ·  ${_link.host}', const Color(0xFF38E8FF)),
-                const SizedBox(width: 8),
-                IconButton(
-                  icon: const Icon(Icons.link_off, color: Color(0xFFFF5C8A)),
-                  tooltip: 'Disconnect',
-                  onPressed: () => _link.disconnect(),
-                ),
-              ],
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              _chip('CONTROLLER  ·  ${widget.deviceName}', profile.accent),
+              Row(
+                children: <Widget>[
+                  _chip(profile.name.toUpperCase(), profile.accent),
+                  const SizedBox(width: 8),
+                  _chip('60 Hz  ·  ${_link.host}', const Color(0xFF38E8FF)),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    icon: const Icon(Icons.link_off, color: Color(0xFFFF5C8A)),
+                    tooltip: 'Disconnect',
+                    onPressed: () => _link.disconnect(),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         Expanded(
           child: Row(
@@ -277,83 +346,74 @@ class _ControllerScreenState extends State<ControllerScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Text(
-                          'TILT',
-                          style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11),
-                        ),
-                        Switch(
-                          value: _tiltEnabled,
-                          activeColor: const Color(0xFF4CFFB0),
-                          onChanged: _toggleTilt,
-                        ),
-                      ],
-                    ),
+                    if (profile.showTilt)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Text('TILT', style: TextStyle(color: Color(0xFF9FB3C8), fontSize: 11)),
+                          Switch(
+                            value: _tiltEnabled,
+                            activeColor: profile.accent,
+                            onChanged: _toggleTilt,
+                          ),
+                        ],
+                      )
+                    else
+                      const Text('Tilt not used for this game', style: TextStyle(color: Color(0xFF546A82), fontSize: 11)),
                   ],
                 ),
               ),
               Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 230,
-                    height: 230,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: <Widget>[
-                        Positioned(
-                          top: 0,
-                          child: _ActionButton(
-                            label: 'X',
-                            color: const Color(0xFF38E8FF),
-                            onPressed: (bool down) => _setButton(kButtonX, down),
-                          ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          child: _ActionButton(
-                            label: 'Y',
-                            color: const Color(0xFFFFD166),
-                            onPressed: (bool down) => _setButton(kButtonY, down),
-                          ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          child: _ActionButton(
-                            label: 'B  DASH',
-                            color: const Color(0xFFFF5C8A),
-                            onPressed: (bool down) => _setButton(kButtonB, down),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          child: _ActionButton(
-                            label: 'A  FIRE',
-                            color: const Color(0xFF4CFFB0),
-                            onPressed: (bool down) => _setButton(kButtonA, down),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: Center(child: _buildButtons(profile)),
               ),
             ],
           ),
         ),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _ActionButton(
-              label: 'START',
-              color: const Color(0xFF9FB3C8),
-              width: 110,
-              height: 40,
-              onPressed: (bool down) => _setButton(kButtonStart, down),
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            _activeGameId == 'menu'
+                ? 'Pick a game on the display phone — controls will update here.'
+                : 'Controller layout updated for ${profile.name}.',
+            style: const TextStyle(color: Color(0xFF9FB3C8), fontSize: 11),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildButtons(ControllerGameProfile profile) {
+    final List<ControllerButtonDef> main = profile.buttons.where((ControllerButtonDef b) => b.mask != kButtonStart).toList();
+    final ControllerButtonDef? start = profile.buttons.where((ControllerButtonDef b) => b.mask == kButtonStart).cast<ControllerButtonDef?>().firstWhere((ControllerButtonDef? e) => e != null, orElse: () => null);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 18,
+          runSpacing: 18,
+          children: main.map((ControllerButtonDef b) {
+            final double size = b.large ? 96 : 78;
+            return _ActionButton(
+              label: b.label,
+              color: b.color,
+              width: size,
+              height: size,
+              onPressed: (bool down) => _setButton(b.mask, down),
+            );
+          }).toList(),
+        ),
+        if (start != null) ...<Widget>[
+          const SizedBox(height: 22),
+          _ActionButton(
+            label: start.label,
+            color: start.color,
+            width: 110,
+            height: 44,
+            onPressed: (bool down) => _setButton(start.mask, down),
+          ),
+        ],
       ],
     );
   }
@@ -366,19 +426,14 @@ class _ControllerScreenState extends State<ControllerScreen> {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: color),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontSize: 11),
-      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 11)),
     );
   }
 }
 
 class _VirtualJoystick extends StatefulWidget {
   const _VirtualJoystick({required this.onChange});
-
   final ValueChanged<Offset> onChange;
-
   @override
   State<_VirtualJoystick> createState() => _VirtualJoystickState();
 }
@@ -404,10 +459,8 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onPanStart: (DragStartDetails d) =>
-          _update(d.localPosition, const Size(180, 180)),
-      onPanUpdate: (DragUpdateDetails d) =>
-          _update(d.localPosition, const Size(180, 180)),
+      onPanStart: (DragStartDetails d) => _update(d.localPosition, const Size(180, 180)),
+      onPanUpdate: (DragUpdateDetails d) => _update(d.localPosition, const Size(180, 180)),
       onPanEnd: (_) => _reset(),
       onPanCancel: _reset,
       child: Container(
@@ -424,10 +477,7 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
             child: Container(
               width: 62,
               height: 62,
-              decoration: const BoxDecoration(
-                color: Color(0xFF4CFFB0),
-                shape: BoxShape.circle,
-              ),
+              decoration: const BoxDecoration(color: Color(0xFF4CFFB0), shape: BoxShape.circle),
             ),
           ),
         ),
@@ -437,13 +487,7 @@ class _VirtualJoystickState extends State<_VirtualJoystick> {
 }
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.label,
-    required this.color,
-    required this.onPressed,
-    this.width = 82,
-    this.height = 82,
-  });
+  const _ActionButton({required this.label, required this.color, required this.onPressed, this.width = 82, this.height = 82});
 
   final String label;
   final Color color;
@@ -469,11 +513,7 @@ class _ActionButton extends StatelessWidget {
         child: Text(
           label,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: color,
-            fontSize: width > 90 ? 13 : 15,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: color, fontSize: width > 90 ? 13 : 15, fontWeight: FontWeight.bold),
         ),
       ),
     );

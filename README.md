@@ -67,14 +67,15 @@ tools/protocol_sim.py              Python reference client/server + selftest
 > broadcast packets. If the display doesn't appear automatically, type the host IP
 > shown on the display screen into the controller's **Host IP** field.
 
-## Controls in the demo game
+## Games
 
-| Controller input | Action |
+The display shows a **game menu** (select with touch on the display phone). When a game is selected, the display sends a `game_select` message so the controller automatically switches its button layout.
+
+| Game | Controls |
 |---|---|
-| Joystick / tilt toggle | Move ship |
-| A | Shoot |
-| B | Dash (faster movement) |
-| START | Restart after game over |
+| **Neon Runner** (space shooter) | Joystick: move · A: fire · B: dash · START: restart (tilt optional) |
+| **Star Dodge** (dodge & collect) | Joystick: move · A: boost · START: restart (tilt optional) |
+| **Paddle Blitz** (brick breaker) | Joystick: move paddle · A: launch ball · START: restart |
 
 ## Verifying locally
 
