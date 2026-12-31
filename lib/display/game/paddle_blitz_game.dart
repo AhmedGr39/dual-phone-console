@@ -73,9 +73,9 @@ class PaddleBlitzGame extends FlameGame {
     _bricks.clear();
     const int cols = 8;
     const int rows = 4;
-    final double pad = 10;
+    const double pad = 10;
     final double bw = (size.x - pad * (cols + 1)) / cols;
-    final double bh = 22;
+    const double bh = 22;
     final List<ui.Color> colors = <ui.Color>[
       const ui.Color(0xFFFF5C8A),
       const ui.Color(0xFFFFD166),
@@ -139,7 +139,7 @@ class PaddleBlitzGame extends FlameGame {
 
     final InputMessage inpt = _active();
     final bool playing = _status == 'PLAYING';
-    final double speed = 520;
+    const double speed = 520;
     if (playing) {
       _paddleX = (_paddleX + inpt.stickX * speed * s)
           .clamp(_paddleW / 2 + 8, size.x - _paddleW / 2 - 8)
